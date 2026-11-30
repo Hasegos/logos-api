@@ -12,6 +12,8 @@ import java.util.regex.Pattern;
  */
 public class BibleReference {
 
+    private static final int MAX_LENGTH = 50;
+
     private static final Pattern REFERENCE_PATTERN =
             Pattern.compile("^(?<book>.+?)\\s*(?<chapter>\\d+)(?::(?<from>\\d+)(?:-(?<to>\\d+))?)?$");
 
@@ -37,12 +39,13 @@ public class BibleReference {
 
     /**
      * 참조 문자열을 나눕니다. 형식에 맞지 않으면 빈 값을 돌려줍니다.
+     * 정규식은 입력이 길수록 급격히 느려지므로 {@value #MAX_LENGTH}자를 넘으면 읽지 않습니다.
      *
      * @param reference "요3:16", "요한복음 3:16-18", "요3" 형태의 문자열
      * @return 나눠 담은 참조. 형식이 맞지 않으면 {@link Optional#empty()}
      */
     public static Optional<BibleReference> parse(String reference) {
-        if (reference == null || reference.isBlank()) {
+        if (reference == null || reference.isBlank() || reference.length() > MAX_LENGTH) {
             return Optional.empty();
         }
 
@@ -56,9 +59,16 @@ public class BibleReference {
             return Optional.empty();
         }
 
-        int chapter = Integer.parseInt(matcher.group("chapter"));
-        Integer from = matcher.group("from") == null ? null : Integer.parseInt(matcher.group("from"));
-        Integer to = matcher.group("to") == null ? null : Integer.parseInt(matcher.group("to"));
+        int chapter;
+        Integer from;
+        Integer to;
+        try {
+            chapter = Integer.parseInt(matcher.group("chapter"));
+            from = matcher.group("from") == null ? null : Integer.parseInt(matcher.group("from"));
+            to = matcher.group("to") == null ? null : Integer.parseInt(matcher.group("to"));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
 
         if (chapter < 1 || (from != null && from < 1) || (to != null && to < from)) {
             return Optional.empty();

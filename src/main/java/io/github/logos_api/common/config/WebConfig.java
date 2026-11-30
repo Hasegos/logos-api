@@ -41,13 +41,13 @@ public class WebConfig implements WebMvcConfigurer {
                         "/favicon.ico", "/robots.txt", "/ads.txt", "/actuator/**", "/v3/api-docs/**", "/og/**")
                 .order(1);
 
+        registry.addInterceptor(rateLimitInterceptor)
+                .addPathPatterns("/api/**", "/og/**", "/read/search")
+                .order(2);
+
         registry.addInterceptor(apiKeyInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns("/api/key/generate")
-                .order(2);
-
-        registry.addInterceptor(rateLimitInterceptor)
-                .addPathPatterns("/api/**", "/og/**", "/read/search")
                 .order(3);
     }
 }
