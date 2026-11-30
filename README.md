@@ -8,6 +8,7 @@
 + **오늘의 말씀** : 매일 자정 기준으로 고정된 구절을 반환합니다. 같은 날엔 누가 호출해도 같은 구절이 나옵니다.
 + **책 · 장 · 절 조회** : 원하는 책과 장을 지정해 구조적으로 탐색할 수 있습니다.
 + **웹사이트 내 성경 읽기** : [logos-api.com/read](https://logos-api.com/read)에서 구약/신약별로 책을 펼쳐 장을 고르고, 절을 클릭해 형광펜처럼 표시하거나 특정 절 링크를 공유할 수 있습니다. 이어서 읽기 위치와 읽은 장 기록은 브라우저에만 저장되며 서버로 전송되지 않습니다.
++ **구절 검색 · 읽기 진도 · 낭독**: [구절 검색](https://logos-api.com/read/search), [읽기 진도](https://logos-api.com/read/plan), 장 낭독(TTS)을 제공합니다. 진도 기록은 브라우저에만 저장됩니다.
 + **API 키 보안**: 발급된 API 키를 통한 인증을 수행하여 무분별한 접근을 방지합니다.
 + **속도 제한(Rate Limiting)**: 단시간 내 과도한 호출로부터 서버 리소스를 보호합니다.
 
@@ -26,12 +27,12 @@
 
 **🧩 OpenAPI 스펙**: [logos-api.com/v3/api-docs](https://logos-api.com/v3/api-docs) — Postman·코드 생성기에서 바로 가져올 수 있습니다.
 
-**📚 전체 문서**: 각 엔드포인트의 상세 사용법과 응답 예시는 [logos-api.com/docs](https://logos-api.com/docs)에서 확인하세요.
+**📚 전체 문서**: 각 엔드포인트의 상세 사용법과 응답 예시는 [logos-api.com/docs](https://logos-api.com/docs)에서 확인하세요. 언어별 연동 가이드는 [자바](https://logos-api.com/docs/java) · [자바스크립트](https://logos-api.com/docs/javascript) · [파이썬](https://logos-api.com/docs/python)에 있습니다.
 
 ## 🔑 API 키 발급 및 사용
 
 1. **발급**: [메인 페이지](https://logos-api.com)의 API 키 발급받기 버튼을 통해 본인의 IP와 연결된 키를 생성합니다.
-2. **정책**: 새 키 발급 시 기존 키는 즉시 폐기되며, 동일 IP 기준 하루 10회로 제한됩니다.
+2. **정책**: 새 키 발급 시 기존 키는 즉시 폐기되며, 동일 IP(IPv6는 /64 대역) 기준 하루 10회로 제한됩니다.
 3. **인증 방법**: 모든 요청에는 아래 HTTP 헤더가 필요합니다.
 
    ```
@@ -75,6 +76,14 @@
   {"verse": "1", "text": "..."},
   {"verse": "2", "text": "..."}
 ]
+```
+
+### 오류 응답
+
+오류는 JSON으로 돌려주며 `error`(HTTP 상태 이름, 분기 기준)와 `message`(안내 문구, 바뀔 수 있음)를 담습니다.
+
+```JSON
+{"error": "Unauthorized", "message": "API 키가 없습니다. https://logos-api.com 에서 발급받아 X-API-KEY 헤더에 넣으세요."}
 ```
 
 ## 📱 사용 예시

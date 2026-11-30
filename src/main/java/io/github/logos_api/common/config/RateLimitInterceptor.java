@@ -53,8 +53,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             return true;
         }
         else{
-            long waitForRefill = probe.getNanosToWaitForRefill() / 1_000_000_000;
-            log.warn("[Rate Limit Exceeded] IP: {} is blocked. Retry after {} seconds.", ip, waitForRefill);
+            long waitForRefill = (probe.getNanosToWaitForRefill() + 999_999_999L) / 1_000_000_000L;
+            log.info("[Rate Limit Exceeded] IP: {} is blocked. Retry after {} seconds.", ip, waitForRefill);
 
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setContentType("application/json;charset=UTF-8");
