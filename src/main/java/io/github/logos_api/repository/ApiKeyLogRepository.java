@@ -3,6 +3,8 @@ package io.github.logos_api.repository;
 import io.github.logos_api.model.ApiKeyLog;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -30,4 +32,14 @@ public interface ApiKeyLogRepository extends JpaRepository<ApiKeyLog, Long> {
     @Modifying
     @Transactional
     void deleteByCreatedAtBefore(LocalDateTime timestamp);
+
+    /**
+     * 같은 IP의 키 발급을 한 번에 하나씩만 처리하도록 PostgreSQL 트랜잭션 잠금을 겁니다.
+     * 잠금은 트랜잭션이 끝나면 저절로 풀리므로 반드시 트랜잭션 안에서 부릅니다.
+     *
+     * @param ipKey 발급 한도를 세는 IP 키
+     * @return 항상 1
+     */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext(:ipKey))", nativeQuery = true)
+    int lockIssuance(@Param("ipKey") String ipKey);
 }

@@ -38,6 +38,7 @@ public class ApiKeyService {
      * 지정된 IP에 대해 새로운 API 키를 발급하거나 갱신합니다.
      * 하루 최대 10회까지만 발급이 가능하며, 기존에 해당 IP로 발급된 키는 삭제됩니다.
      * IPv6는 앞 64비트가 같은 주소를 한 클라이언트로 보고 세어, 주소를 바꿔 가며 한도를 피할 수 없습니다.
+     * 같은 IP의 요청이 동시에 와도 트랜잭션 잠금으로 차례대로 처리해, 한도를 넘거나 키가 여러 개 남지 않습니다.
      * 저장은 해시로만 하므로, 이 메서드가 돌려주는 원문은 호출한 쪽에서 사용자에게 한 번 보여 준 뒤 버립니다.
      *
      * @param clientIp 키를 발급받을 클라이언트의 IP 주소
@@ -48,6 +49,7 @@ public class ApiKeyService {
     public String renewApiKey(String clientIp){
 
         String ipKey = ClientIpResolver.groupKey(clientIp);
+        apiKeyLogRepository.lockIssuance(ipKey);
         LocalDateTime startOfToday = LocalDate.now().atStartOfDay();
         long todayCount = apiKeyLogRepository.countByIssuedIpAndCreatedAtAfter(ipKey, startOfToday);
 
