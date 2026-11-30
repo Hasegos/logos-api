@@ -4,10 +4,17 @@ import io.github.logos_api.common.config.ClientIpResolver;
 import io.github.logos_api.dto.ErrorResponseDTO;
 import io.github.logos_api.common.config.LogSanitizer;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.ui.Model;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -148,14 +155,69 @@ public class GlobalExceptionHandler {
     public Object handleTypeMismatch(HttpServletRequest request, MethodArgumentTypeMismatchException e, Model model) {
         log.warn("[400] 잘못된 요청 파라미터 - ip={} uri={} 파라미터명={}", ClientIpResolver.resolve(request), LogSanitizer.sanitize(request.getRequestURI()), e.getName());
         if (isApiRequest(request)) {
+            String guide = "chapter".equals(e.getName())
+                    ? "요청하신 주소의 형식이 올바르지 않습니다. 장 번호 자리에는 숫자를 넣으세요."
+                    : "'" + e.getName() + "' 값의 형식이 올바르지 않습니다. 숫자를 넣으세요.";
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(ErrorResponseDTO.of(HttpStatus.BAD_REQUEST.getReasonPhrase(),
-                            "요청하신 주소의 형식이 올바르지 않습니다. 장 번호 자리에는 숫자를 넣으세요."));
+                    .body(ErrorResponseDTO.of(HttpStatus.BAD_REQUEST.getReasonPhrase(), guide));
         }
         model.addAttribute("status", 400);
         model.addAttribute("title", "잘못된 요청입니다");
         model.addAttribute("message", "요청하신 주소의 형식이 올바르지 않습니다.");
         return "error/error";
+    }
+
+    /**
+     * 필수 값 누락, 지원하지 않는 요청 방식이나 형식처럼 요청 쪽이 잘못된 경우를 처리한다. (400 · 405 · 406 · 415)
+     * <p>
+     * 따로 받지 않으면 아래의 500 처리에 걸려 서버 오류로 응답하고 스택 트레이스가 error.log에 쌓인다.
+     * 상태 코드와 Allow 같은 헤더는 스프링이 예외에 담아 준 값을 그대로 쓴다.
+     * </p>
+     *
+     * @param request  HTTP 요청 객체
+     * @param response 웹 페이지 응답의 상태 코드를 정할 객체
+     * @param e        발생한 예외
+     * @param model    에러 정보를 뷰에 전달하기 위한 모델
+     * @return API 요청 시 JSON 응답, 그 외 에러 뷰 이름
+     */
+    @ExceptionHandler({
+            MissingServletRequestParameterException.class,
+            HttpRequestMethodNotSupportedException.class,
+            HttpMediaTypeNotSupportedException.class,
+            HttpMediaTypeNotAcceptableException.class
+    })
+    public Object handleRequestFormat(HttpServletRequest request, HttpServletResponse response, Exception e, Model model) {
+        ErrorResponse detail = (ErrorResponse) e;
+        HttpStatus status = HttpStatus.valueOf(detail.getStatusCode().value());
+        log.info("[{}] ip={} uri={} 사유={}", status.value(), ClientIpResolver.resolve(request),
+                LogSanitizer.sanitize(request.getRequestURI()), e.getClass().getSimpleName());
+        if (isApiRequest(request)) {
+            return ResponseEntity.status(status)
+                    .headers(detail.getHeaders())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(ErrorResponseDTO.of(status.getReasonPhrase(), requestFormatMessage(e)));
+        }
+        response.setStatus(status.value());
+        model.addAttribute("status", status.value());
+        model.addAttribute("title", "잘못된 요청입니다");
+        model.addAttribute("message", "요청하신 주소의 형식이 올바르지 않습니다.");
+        return "error/error";
+    }
+
+    /**
+     * 요청 형식 오류를 호출한 쪽이 고칠 수 있도록 안내 문구로 바꾼다.
+     *
+     * @param e 발생한 예외
+     * @return 안내 문구
+     */
+    private String requestFormatMessage(Exception e) {
+        if (e instanceof MissingServletRequestParameterException missing) {
+            return "필수 값 '" + missing.getParameterName() + "'이(가) 없습니다.";
+        }
+        if (e instanceof HttpRequestMethodNotSupportedException) {
+            return "지원하지 않는 요청 방식입니다. 사용법은 https://logos-api.com/docs 에 있습니다.";
+        }
+        return "요청 형식을 처리할 수 없습니다. 응답은 JSON으로만 드립니다.";
     }
 
     /**
