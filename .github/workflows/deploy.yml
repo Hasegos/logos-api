@@ -27,6 +27,22 @@ jobs:
           chmod +x mvnw
           ./mvnw clean package -DskipTests
           
+      # 지금 정상으로 돌고 있는 jar를 되돌리기용으로 남긴다 (정상이 아니면 앞서 남긴 것을 그대로 둔다)
+      - name: 실행 중인 jar 보관
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.REMOTE_IP }}
+          username: ${{ secrets.REMOTE_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            JAR=/root/workspace/logos-api/target/logos-api-0.0.1-SNAPSHOT.jar
+            if [ -f "$JAR" ] && curl -fsS -m 5 http://localhost:8081/actuator/health | grep -Eq '"status" *: *"UP"'; then
+              cp -f "$JAR" "$JAR.prev" && echo "실행 중인 jar를 보관했습니다."
+            else
+              echo "지금 서비스가 정상이 아니라 jar를 새로 보관하지 않습니다."
+            fi
+
       # 빌드된 jar 파일 Rocky linux로 전달 (SCP)
       - name: 빌드된 jar 파일 Rocky linux로 전달
         uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
@@ -48,12 +64,42 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT }}
           script: |
-            # 새 파일에 대한 보안 라벨 갱신 
-            restorecon -v /root/workspace/logos-api/target/logos-api-0.0.1-SNAPSHOT.jar
-            
-            # systemctl 서비스 재시작
-            systemctl restart logos-api.service
-            
-            # 5초 대기후 서비스 상태 확인
-            sleep 5
-            systemctl is-active logos-api.service
+            JAR=/root/workspace/logos-api/target/logos-api-0.0.1-SNAPSHOT.jar
+
+            # health가 UP이 될 때까지 3초 간격으로 최대 90초 기다린다
+            wait_up() {
+              for i in $(seq 1 30); do
+                sleep 3
+                if curl -fsS -m 5 http://localhost:8081/actuator/health | grep -Eq '"status" *: *"UP"'; then
+                  return 0
+                fi
+              done
+              return 1
+            }
+
+            # 새 파일에 대한 보안 라벨을 갱신하고 서비스를 재시작한다
+            restart_app() {
+              restorecon -v "$JAR"
+              systemctl restart logos-api.service
+            }
+
+            restart_app
+            if wait_up; then
+              echo "배포 성공: 새 버전이 정상으로 응답합니다."
+              exit 0
+            fi
+
+            # 공개 저장소라 실행 로그를 누구나 볼 수 있어 서버 로그는 여기에 출력하지 않는다
+            echo "배포 실패: 90초 안에 정상 응답이 없습니다. 원인은 서버에서 journalctl -u logos-api 로 확인하세요."
+            if [ ! -f "$JAR.prev" ]; then
+              echo "되돌릴 이전 jar가 없습니다."
+              exit 1
+            fi
+            cp -f "$JAR.prev" "$JAR"
+            restart_app
+            if wait_up; then
+              echo "이전 버전으로 되돌렸고 정상으로 응답합니다."
+            else
+              echo "이전 버전으로 되돌린 뒤에도 정상 응답이 없습니다. 서버를 직접 확인하세요."
+            fi
+            exit 1
